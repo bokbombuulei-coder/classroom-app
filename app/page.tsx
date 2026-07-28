@@ -16,7 +16,10 @@ import {
   Loader2,
   RefreshCw,
   AlertCircle,
-  CheckCircle2
+  CheckCircle2,
+  Pencil,
+  X,
+  Save
 } from 'lucide-react';
 
 const SUPABASE_URL = "https://ubddeugpytbcrudacgsk.supabase.co";
@@ -48,6 +51,22 @@ const supabaseApi = {
       body: JSON.stringify(payload)
     });
     if (!res.ok) throw new Error(`Insert error for ${table}`);
+    return await res.json();
+  },
+
+  async update(table: string, id: number, payload: object) {
+    const url = `${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}`;
+    const res = await fetch(url, {
+      method: 'PATCH',
+      headers: {
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=representation'
+      },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`Update error for ${table}`);
     return await res.json();
   },
 
@@ -108,11 +127,20 @@ export default function ClassroomSystem() {
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [duties, setDuties] = useState<Duty[]>([]);
 
+  // Announcement Form State
   const [newTitle, setNewTitle] = useState('');
   const [newContent, setNewContent] = useState('');
+  const [newDate, setNewDate] = useState(() => new Date().toISOString().split('T')[0]);
+
+  // Announcement Edit State
+  const [editingAnn, setEditingAnn] = useState<Announcement | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [editDate, setEditDate] = useState('');
+
+  // Feedback & Task Forms
   const [studentName, setStudentName] = useState('');
   const [feedbackText, setFeedbackText] = useState('');
-
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDeadline, setNewTaskDeadline] = useState('');
 
@@ -148,37 +176,67 @@ export default function ClassroomSystem() {
 
   const handleTeacherLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinCode === '1234') {
+    if (pinCode === '4321') {
       setIsTeacher(true);
       setShowLoginModal(false);
       setPinCode('');
       setLoginError('');
       showToast('Багшийн эрхээр амжилттай нэвтэрлээ.');
     } else {
-      setLoginError('Нууц код буруу байна! (Туршилтын код: 1234)');
+      setLoginError('Нууц код буруу байна!');
     }
   };
 
   const handleAddAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle || !newContent) return;
+    if (!newTitle || !newContent || !newDate) return;
 
     try {
-      const todayDate = new Date().toISOString().split('T')[0];
       const data = await supabaseApi.insert('announcements', [{ 
         title: newTitle, 
         content: newContent, 
-        date: todayDate 
+        date: newDate 
       }]);
 
       if (data && data.length > 0) {
         setAnnouncements([data[0], ...announcements]);
         setNewTitle('');
         setNewContent('');
+        setNewDate(new Date().toISOString().split('T')[0]);
         showToast('Мэдээлэл амжилттай нийтлэгдлээ!');
       }
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const startEditAnnouncement = (ann: Announcement) => {
+    setEditingAnn(ann);
+    setEditTitle(ann.title);
+    setEditContent(ann.content);
+    setEditDate(ann.date || new Date().toISOString().split('T')[0]);
+  };
+
+  const handleUpdateAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAnn || !editTitle || !editContent || !editDate) return;
+
+    try {
+      const updated = await supabaseApi.update('announcements', editingAnn.id, {
+        title: editTitle,
+        content: editContent,
+        date: editDate
+      });
+
+      if (updated) {
+        setAnnouncements(announcements.map(a => 
+          a.id === editingAnn.id ? { ...a, title: editTitle, content: editContent, date: editDate } : a
+        ));
+        setEditingAnn(null);
+        showToast('Мэдээлэл амжилттай засагдлаа!');
+      }
+    } catch (err) {
+      console.error("Update error:", err);
     }
   };
 
@@ -254,14 +312,28 @@ export default function ClassroomSystem() {
             <Plus size={20} className="text-blue-500" /> Шинэ мэдээлэл нэмэх
           </h3>
           <div className="space-y-4">
-            <input 
-              type="text" 
-              placeholder="Гарчиг" 
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              required
-              className="w-full p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-900"
-            />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <input 
+                type="text" 
+                placeholder="Гарчиг" 
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                required
+                className="md:col-span-2 p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-900"
+              />
+              <div className="flex flex-col justify-center">
+                <label className="text-xs text-slate-500 mb-1 font-medium flex items-center gap-1">
+                  <Calendar size={14} /> Мэдээллийн хугацаа / огноо:
+                </label>
+                <input 
+                  type="date" 
+                  value={newDate}
+                  onChange={(e) => setNewDate(e.target.value)}
+                  required
+                  className="p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-900"
+                />
+              </div>
+            </div>
             <textarea 
               placeholder="Мэдээллийн дэлгэрэнгүй..." 
               value={newContent}
@@ -279,20 +351,31 @@ export default function ClassroomSystem() {
       <div className="space-y-4">
         {announcements.map(ann => (
           <div key={ann.id} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow relative">
-            <div className="flex justify-between items-start mb-2 pr-8">
+            <div className="flex justify-between items-start mb-2 pr-16">
               <h4 className="text-xl font-bold text-slate-800">{ann.title}</h4>
-              <span className="text-sm text-slate-400 bg-slate-50 px-3 py-1 rounded-full whitespace-nowrap">{ann.date}</span>
+              <span className="text-sm text-slate-500 bg-slate-100 px-3 py-1 rounded-full whitespace-nowrap flex items-center gap-1.5 font-medium">
+                <Clock size={14} /> {ann.date}
+              </span>
             </div>
             <p className="text-slate-600 leading-relaxed whitespace-pre-line">{ann.content}</p>
             
             {isTeacher && (
-              <button 
-                onClick={() => handleDeleteAnnouncement(ann.id)}
-                className="absolute top-4 right-4 p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
-                title="Устгах"
-              >
-                <Trash2 size={20} />
-              </button>
+              <div className="absolute top-4 right-4 flex items-center gap-1">
+                <button 
+                  onClick={() => startEditAnnouncement(ann)}
+                  className="p-2 text-blue-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-all"
+                  title="Засах"
+                >
+                  <Pencil size={18} />
+                </button>
+                <button 
+                  onClick={() => handleDeleteAnnouncement(ann.id)}
+                  className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
+                  title="Устгах"
+                >
+                  <Trash2 size={18} />
+                </button>
+              </div>
             )}
           </div>
         ))}
@@ -302,6 +385,69 @@ export default function ClassroomSystem() {
           </div>
         )}
       </div>
+
+      {/* Announcement Edit Modal */}
+      {editingAnn && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-lg p-6 relative">
+            <button 
+              onClick={() => setEditingAnn(null)} 
+              className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+            >
+              <X size={20} />
+            </button>
+            <h3 className="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <Pencil size={20} className="text-blue-600" /> Мэдээлэл засварлах
+            </h3>
+            <form onSubmit={handleUpdateAnnouncement} className="space-y-4">
+              <div>
+                <label className="text-xs text-slate-500 font-semibold mb-1 block">Гарчиг</label>
+                <input 
+                  type="text" 
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  required
+                  className="w-full p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 font-semibold mb-1 block">Мэдээллийн хугацаа / огноо</label>
+                <input 
+                  type="date" 
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  required
+                  className="w-full p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 font-semibold mb-1 block">Дэлгэрэнгүй агуулга</label>
+                <textarea 
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  required
+                  className="w-full p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[120px] text-slate-900"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button 
+                  type="button" 
+                  onClick={() => setEditingAnn(null)}
+                  className="px-5 py-2.5 rounded-xl text-slate-600 hover:bg-slate-100 font-medium transition-colors"
+                >
+                  Цуцлах
+                </button>
+                <button 
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium flex items-center gap-2 transition-colors"
+                >
+                  <Save size={18} /> Хадгалах
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 
@@ -488,7 +634,6 @@ export default function ClassroomSystem() {
               <h1 className="text-lg font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-700 to-indigo-700">
                 Ангийн Удирдлага
               </h1>
-              <span className="text-xs text-slate-400 block -mt-1">Supabase холбогдсон</span>
             </div>
           </div>
           
@@ -553,6 +698,7 @@ export default function ClassroomSystem() {
         )}
       </main>
 
+      {/* Login Modal */}
       {showLoginModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl shadow-xl w-full max-w-md p-8">
@@ -561,8 +707,7 @@ export default function ClassroomSystem() {
             </div>
             <h2 className="text-2xl font-bold text-slate-800 mb-2">Багш нэвтрэх</h2>
             <p className="text-slate-500 mb-6 text-sm">
-              Ангийн мэдээлэл болон даалгавар удирдахын тулд нууц кодоо оруулна уу. <br/>
-              (Туршилтын код: <b className="text-slate-700 font-mono">1234</b>)
+              Ангийн мэдээлэл болон даалгавар удирдахын тулд нууц кодоо оруулна уу.
             </p>
 
             {loginError && (
